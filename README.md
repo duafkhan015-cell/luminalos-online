@@ -2,9 +2,9 @@
 
 This project provides one `index.html` frontend that can be hosted by Firebase Hosting (Google) and GitHub Pages. Both hosted copies use the same Supabase project, so access-code inventory, bans, and dashboard counts are shared. Anonymous visitor IDs are separate for each browser and host.
 
-The page is a LuminalOS-style launcher preview based on the public site. It does not bundle the original site's games and apps.
+The page is a LuminalOS-style launcher preview based on the public site. It does not bundle the original site's games and apps. The GitHub Pages copy is live at https://duafkhan015-cell.github.io/luminalos-online/.
 
-## One-time setup
+## Current deployment\n\nThe GitHub Pages site is connected to the existing Supabase project. Its public project URL and publishable key are included in index.html; private admin and hashing secrets remain in Supabase.\n\nThe master admin access code is shared privately with the owner and must not be committed into this repository.\n\n## Reuse this project elsewhere
 
 ### 1. Create the shared backend
 
