@@ -1,0 +1,5 @@
+project_id = "luminal-online"
+
+[functions.luminal-api]
+verify_jwt = true
+
