@@ -57,8 +57,8 @@
 <div id="modal" class="modal-back hidden"><div class="modal"><div class="modal-head"><h2 id="modalTitle">App</h2><button class="x" id="closeModal" aria-label="Close">×</button></div><p id="modalText"></p><button id="visitLive" class="primary">Visit lumimc.shop</button></div></div>
 <script type="module">
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.120.0";
-const SUPABASE_URL="YOUR_SUPABASE_PROJECT_URL";
-const SUPABASE_ANON_KEY="YOUR_SUPABASE_PUBLISHABLE_KEY";
+const SUPABASE_URL="https://fadgpywicvlvphxszfdg.supabase.co";
+const SUPABASE_ANON_KEY="sb_publishable_V_Cne95kOuiQGqviJ_HvDw_ix_7lSbe";
 const $=id=>document.getElementById(id),screens=["accessScreen","adminLogin","homeScreen","adminScreen"];
 let supabase,uid,adminOpen=false;
 function show(id){screens.forEach(x=>$(x).classList.toggle("hidden",x!==id));}
@@ -91,7 +91,7 @@ function lock(){adminOpen=false;show("accessScreen");$("accessCode").value="";}$
 const apps=[["Games","🎮","Play games and explore."],["Browser","🌐","Open a web experience."],["Music","♫","Listen and discover."],["Movies","🎬","Browse videos and movies."],["Paint","🎨","Make something creative."],["AI","✧","Explore AI tools."],["Soundboard","🔊","Play sound effects."],["Chat","▣","Open community chat."],["YouTube","▶","Watch videos."],["Settings","⚙","Personalize your workspace."],["Notes","✎","Capture a quick note."],["About","ⓘ","Learn about LuminalOS."]];
 function makeTile([name,icon,desc]){const b=document.createElement("button");b.className="tile";b.innerHTML=`<span class="icon">${icon}</span><strong>${name}</strong><small>${desc}</small>`;b.onclick=()=>{$("modalTitle").textContent=name;$("modalText").textContent=name==="About"?"This online edition adds shared access codes and an administrator dashboard to the LuminalOS launcher preview.":`${desc} This launcher preview links back to the original online site.`;$("modal").classList.remove("hidden");};return b;}
 apps.slice(0,6).forEach(a=>$("quickGrid").appendChild(makeTile(a)));apps.forEach(a=>$("libraryGrid").appendChild(makeTile(a)));
-$("closeModal").onclick=()=>$("modal").classList.add("hidden");$("modal").addEventListener("click",e=>{if(e.target===$("modal"))$("modal").classList.add("hidden");});$("visitLive").onclick=()=>window.open("https://lumimc.shop","_blank","noopener");
+$("closeModal").onclick=()=>$("modal").classList.add("hidden");$("modal").addEventListener("click",e=>{if(e.target===$("modal"))$("modal").classList.add("hidden");});$("visitLive").onclick=()=>window.location.assign("https://lumimc.shop");
 $("aboutLink").onclick=()=>{$("modalTitle").textContent="About this page";$("modalText").textContent="LuminalOS online launcher with Firebase-backed shared access control.";$("modal").classList.remove("hidden");};
 $("generateCode").onclick=async()=>{try{const r=await call("createAccessCode",{label:$("codeLabel").value.trim()});$("codeLabel").value="";alert("Copy this code now. It is only shown once:\n\n"+r.code);await renderAdmin();}catch(e){alert(errorText(e));}};
 $("banButton").onclick=async()=>{const target=$("banInput").value.trim();if(!target){alert("Enter the visitor ID shown on their screen.");return;}try{await call("setUserBan",{uid:target,banned:true});$("banInput").value="";await renderAdmin();}catch(e){alert(errorText(e));}};
