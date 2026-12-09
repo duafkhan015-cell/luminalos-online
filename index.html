@@ -57,7 +57,7 @@ const SUPABASE_URL="https://fadgpywicvlvphxszfdg.supabase.co";
 const SUPABASE_ANON_KEY="sb_publishable_V_Cne95kOuiQGqviJ_HvDw_ix_7lSbe";
 const $=id=>document.getElementById(id),screens=["accessScreen","adminLogin","homeScreen","adminScreen"];
 let supabase,uid,adminOpen=false;
-function show(id){screens.forEach(x=>$(x).classList.toggle("hidden",x!==id));}
+function show(id){screens.forEach(x=>$(x).classList.toggle("hidden",x!==id));if(id==="homeScreen")loadMirror();}
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function errorText(e){const m=e?.message||"Something went wrong.";return m.includes("already-used")||m.includes("already been used")?"That code has already been used.":m.includes("invalid-argument")?"Enter a valid code.":m.includes("permission-denied")?"Access denied.":m.includes("resource-exhausted")?"Too many tries. Wait a few minutes and try again.":m.includes("not-found")?"Invalid or already-used code.":m;}
 async function call(name,data={}){const {data:result,error}=await supabase.functions.invoke("luminal-api",{body:{action:name,data}});if(error){let message=error.message;try{const body=await error.context.json();if(body.error)message=body.error;}catch{}throw new Error(message);}if(result?.error)throw new Error(result.error);return result;}
