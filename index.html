@@ -56,8 +56,8 @@ import {createClient} from "https://esm.sh/@supabase/supabase-js@2.120.0";
 const SUPABASE_URL="https://fadgpywicvlvphxszfdg.supabase.co";
 const SUPABASE_ANON_KEY="sb_publishable_V_Cne95kOuiQGqviJ_HvDw_ix_7lSbe";
 const $=id=>document.getElementById(id),screens=["accessScreen","adminLogin","homeScreen","adminScreen"];
-let supabase,uid,adminOpen=false,adminData=null;
-function show(id){screens.forEach(x=>$(x).classList.toggle("hidden",x!==id));if(id==="homeScreen")loadMirror();}
+let supabase,uid,adminOpen=false,adminData=null,accessGranted=false;
+function show(id){if(id==="homeScreen"&&!accessGranted){id="accessScreen";}if(id==="adminScreen"&&!adminOpen){id="adminLogin";}screens.forEach(x=>$(x).classList.toggle("hidden",x!==id));if(id==="homeScreen")loadMirror();}
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function errorText(e){const m=e?.message||"Something went wrong.";return m.includes("already-used")||m.includes("already been used")?"That code has already been used.":m.includes("invalid-argument")?"Enter a valid code.":m.includes("permission-denied")?"Access denied.":m.includes("resource-exhausted")?"Too many tries. Wait a few minutes and try again.":m.includes("not-found")?"Invalid or already-used code.":m;}
 async function call(name,data={}){const {data:result,error}=await supabase.functions.invoke("luminal-api",{body:{action:name,data}});if(error){let message=error.message;try{const body=await error.context.json();if(body.error)message=body.error;}catch{}throw new Error(message);}if(result?.error)throw new Error(result.error);return result;}
@@ -67,12 +67,13 @@ async function start(){
   let {data:{session}}=await supabase.auth.getSession();if(!session){const {data,error}=await supabase.auth.signInAnonymously();if(error)throw error;session=data.session;}
   uid=session.user.id;
   const state=await call("bootstrap");
-  if(state.banned){$("accessNotice").textContent="This visitor ID has been blocked.";show("accessScreen");return;}
-  if(state.accessGranted){show("homeScreen");loadMirror();}else show("accessScreen");
-  setInterval(async()=>{try{const current=await call("checkStatus");if(current.banned){adminOpen=false;$("accessNotice").textContent="This visitor ID has been blocked.";show("accessScreen");}}catch{}},60000);
+  if(state.banned){accessGranted=false;$("accessNotice").textContent="This visitor ID has been blocked.";show("accessScreen");return;}
+  accessGranted=!!state.accessGranted;
+  if(accessGranted){show("homeScreen");}else show("accessScreen");
+  setInterval(async()=>{try{const current=await call("checkStatus");if(current.banned||current.accessGranted===false){accessGranted=false;adminOpen=false;$("luminalMirror").src="about:blank";$("accessNotice").textContent=current.banned?"This visitor ID has been blocked.":"Access expired. Enter a new access code.";show("accessScreen");}}catch{}},60000);
 }
 function loadMirror(){const frame=$("luminalMirror");if(!frame.src.endsWith("lumimc.shop/"))frame.src="https://lumimc.shop/";}
-async function unlock(){const button=$("unlockBtn");button.disabled=true;$("accessNotice").textContent="Checking code…";try{await call("redeemAccessCode",{code:$("accessCode").value.trim()});$("accessNotice").textContent="";$("accessCode").value="";show("homeScreen");loadMirror();}catch(e){$("accessNotice").textContent=errorText(e);}finally{button.disabled=false;}}
+async function unlock(){const button=$("unlockBtn");button.disabled=true;$("accessNotice").textContent="Checking code…";try{await call("redeemAccessCode",{code:$("accessCode").value.trim()});accessGranted=true;$("accessNotice").textContent="";$("accessCode").value="";show("homeScreen");}catch(e){$("accessNotice").textContent=errorText(e);}finally{button.disabled=false;}}
 async function adminLogin(){const b=$("adminLoginBtn");b.disabled=true;$("adminNotice").textContent="Checking admin code…";try{await call("adminLogin",{code:$("adminCode").value.trim()});$("adminCode").value="";adminOpen=true;await renderAdmin();show("adminScreen");}catch(e){$("adminNotice").textContent=errorText(e);}finally{b.disabled=false;}}
 async function renderAdmin(){
   if(!adminOpen)return;
@@ -101,8 +102,8 @@ function paintAdmin(){
 }
 $("unlockBtn").onclick=unlock;$("accessCode").addEventListener("keydown",e=>{if(e.key==="Enter")unlock();});
 $("showAdmin").onclick=()=>{$("adminNotice").textContent="";show("adminLogin");};$("backToAccess").onclick=()=>show("accessScreen");$("adminLoginBtn").onclick=adminLogin;$("adminCode").addEventListener("keydown",e=>{if(e.key==="Enter")adminLogin();});
-$("openAdmin").onclick=()=>{$("adminNotice").textContent="";show("adminLogin");};$("adminHome").onclick=()=>show("homeScreen");
-function lock(){adminOpen=false;show("accessScreen");$("luminalMirror").src="about:blank";$("accessCode").value="";}$("lockBtn").onclick=lock;$("adminLock").onclick=lock;
+$("openAdmin").onclick=()=>{$("adminNotice").textContent="";show("adminLogin");};$("adminHome").onclick=()=>{if(adminOpen&&accessGranted)show("homeScreen");else show("accessScreen");};
+function lock(){adminOpen=false;accessGranted=false;show("accessScreen");$("luminalMirror").src="about:blank";$("accessCode").value="";}$("lockBtn").onclick=lock;$("adminLock").onclick=lock;
 const apps=[["Games","🎮","Play games and explore."],["Browser","🌐","Open a web experience."],["Music","♫","Listen and discover."],["Movies","🎬","Browse videos and movies."],["Paint","🎨","Make something creative."],["AI","✧","Explore AI tools."],["Soundboard","🔊","Play sound effects."],["Chat","▣","Open community chat."],["YouTube","▶","Watch videos."],["Settings","⚙","Personalize your workspace."],["Notes","✎","Capture a quick note."],["About","ⓘ","Learn about LuminalOS."]];
 function makeTile([name,icon,desc]){const b=document.createElement("button");b.className="tile";b.innerHTML=`<span class="icon">${icon}</span><strong>${name}</strong><small>${desc}</small>`;b.onclick=()=>{$("modalTitle").textContent=name;$("modalText").textContent=name==="About"?"This online edition adds shared access codes and an administrator dashboard to the LuminalOS launcher preview.":`${desc} This launcher preview links back to the original online site.`;$("modal").classList.remove("hidden");};return b;}
 $("generateCode").onclick=async()=>{const b=$("generateCode");b.disabled=true;try{const r=await call("createAccessCode",{label:$("codeLabel").value.trim()});$("codeLabel").value="";$("newCodeOutput").innerHTML='<div class="new-code"><strong>New one-time code — copy it now</strong><br><code>'+escapeHtml(r.code)+'</code> <button class="smallbtn" id="copyAccessCode">Copy</button></div>';$("copyAccessCode").onclick=async()=>{try{await navigator.clipboard.writeText(r.code);$("copyAccessCode").textContent="Copied";}catch{$("copyAccessCode").textContent="Copy manually";}};await renderAdmin();}catch(e){alert(errorText(e));}finally{b.disabled=false;}};
