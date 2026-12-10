@@ -53,25 +53,40 @@ Deno.serve(async req=>{
       const supplied=clean(data.code,120),expected=env("ADMIN_ACCESS_CODE");if(!expected)return fail("Admin service is not configured.",503);
       if(!constantTimeEqual(supplied,expected)){const attempts=(rate?.attempts||0)+1,lockUntil=attempts>=5?new Date(Date.now()+15*60*1000).toISOString():null;await db.from("auth_rate_limits").upsert({key,attempts,lock_until:lockUntil,updated_at:new Date().toISOString()});return fail("Incorrect administrator code.",403);}
       await db.from("auth_rate_limits").upsert({key,attempts:0,lock_until:null,updated_at:new Date().toISOString()});
-      await db.from("admin_users").upsert({user_id:uid},{onConflict:"user_id"});await db.from("site_events").insert({action:"Administrator signed in",user_id:uid});return json({ok:true});
+      const {data:existingAdmin}=await db.from("admin_users").select("role").eq("user_id",uid).maybeSingle();let role=existingAdmin?.role||"";if(!existingAdmin){const {count}=await db.from("admin_users").select("user_id",{count:"exact",head:true}).eq("role","owner");role=(count||0)===0?"owner":"moderator";const {error}=await db.from("admin_users").insert({user_id:uid,role});if(error)throw error;}await db.from("site_events").insert({action:"Administrator signed in",user_id:uid});return json({ok:true,role});
     }
     if(action==="checkStatus"){
       const {data:profile,error}=await db.from("profiles").select("access_granted,banned").eq("user_id",uid).maybeSingle();if(error)throw error;
       return json({banned:!!profile?.banned,accessGranted:!!profile?.access_granted});
     }
-    const {data:isAdmin}=await db.from("admin_users").select("user_id").eq("user_id",uid).maybeSingle();
+    const {data:isAdmin}=await db.from("admin_users").select("user_id,role").eq("user_id",uid).maybeSingle();
     if(!isAdmin)return fail("Administrator access is required.",403);
+    const role=isAdmin.role||"moderator";
     if(action==="createAccessCode"){
+      if(!["owner","admin"].includes(role))return fail("Your administrator role cannot create access codes.",403);
       if(!env("CODE_PEPPER"))return fail("Access service is not configured.",503);
+      const maxUses=Math.max(1,Math.min(500,Number(data.maxUses)||1)),days=Number(data.expiresInDays)||0;if(days<0||days>3650)return fail("Expiration must be between 1 and 3650 days, or 0 for never.");
+      const expiresAt=days?new Date(Date.now()+days*86400000).toISOString():null;
       const code=makeCode(),label=clean(data.label,40),digest=await codeHash(code);
-      const {error}=await db.from("access_codes").insert({code_hash:digest,suffix:code.slice(-4),label,created_by:uid});if(error)throw error;
+      const {error}=await db.from("access_codes").insert({code_hash:digest,suffix:code.slice(-4),label,created_by:uid,max_uses:maxUses,expires_at:expiresAt});if(error)throw error;
       await db.rpc("luminal_increment_stat",{stat_name:"codes_created",amount:1});await db.from("site_events").insert({action:"Access code created",user_id:uid});return json({code,id:digest});
     }
     if(action==="revokeAccessCode"){
+      if(!["owner","admin"].includes(role))return fail("Your administrator role cannot revoke codes.",403);
       const id=clean(data.id,64);if(!/^[a-f0-9]{64}$/.test(id))return fail("Choose a valid access code.");
       const {data:row,error}=await db.from("access_codes").select("used_at,revoked_at").eq("code_hash",id).maybeSingle();if(error)throw error;if(!row)return fail("Code not found.",404);
       if(!row.used_at&&!row.revoked_at){await db.from("access_codes").update({revoked_at:new Date().toISOString()}).eq("code_hash",id);await db.from("site_events").insert({action:"Access code revoked",user_id:uid});}
       return json({ok:true});
+    }
+    if(action==="setAdminRole"){
+      if(role!=="owner")return fail("Only the owner can manage administrator roles.",403);
+      const target=clean(data.uid,64),newRole=clean(data.role,16);if(!/^[0-9a-f-]{36}$/i.test(target)||target===uid)return fail("Choose another valid administrator.");
+      if(!["owner","admin","moderator","none"].includes(newRole))return fail("Choose owner, admin, moderator, or none.");
+      const {data:targetProfile}=await db.from("profiles").select("user_id").eq("user_id",target).maybeSingle();if(!targetProfile)return fail("Visitor not found.",404);
+      const {data:targetAdmin}=await db.from("admin_users").select("role").eq("user_id",target).maybeSingle();
+      if(targetAdmin?.role==="owner"&&newRole!=="owner"){const {count}=await db.from("admin_users").select("user_id",{count:"exact",head:true}).eq("role","owner");if((count||0)<=1)return fail("Promote another owner before removing the last owner.");}
+      if(newRole==="none"){await db.from("admin_users").delete().eq("user_id",target);}else{const {error}=await db.from("admin_users").upsert({user_id:target,role:newRole},{onConflict:"user_id"});if(error)throw error;}
+      await db.from("site_events").insert({action:"Administrator role changed to "+newRole,user_id:uid});return json({ok:true});
     }
     if(action==="setUserBan"){
       const target=clean(data.uid,64),banned=data.banned===true;if(!target||target===uid)return fail("Choose a different visitor.");
@@ -81,13 +96,14 @@ Deno.serve(async req=>{
       return json({ok:true});
     }
     if(action==="getAdminData"){
-      const [{data:stats},{data:users},{data:codes},{data:events}]=await Promise.all([
+      const [{data:stats},{data:users},{data:codes},{data:events},{data:admins}]=await Promise.all([
         db.from("site_stats").select("visits,unlocks,codes_created,bans").eq("id",1).single(),
         db.from("profiles").select("user_id,banned,access_granted,last_seen_at").order("last_seen_at",{ascending:false}).limit(60),
-        db.from("access_codes").select("code_hash,suffix,label,used_at,revoked_at,created_at").order("created_at",{ascending:false}).limit(60),
-        db.from("site_events").select("action,created_at").order("created_at",{ascending:false}).limit(20)
+        db.from("access_codes").select("code_hash,suffix,label,used_at,revoked_at,created_at,use_count,max_uses,expires_at").order("created_at",{ascending:false}).limit(100),
+        db.from("site_events").select("action,created_at,user_id").order("created_at",{ascending:false}).limit(100),
+        db.from("admin_users").select("user_id,role").order("created_at",{ascending:true})
       ]);
-      return json({stats:{visits:stats?.visits||0,unlocks:stats?.unlocks||0,codesCreated:stats?.codes_created||0,bans:stats?.bans||0},users:(users||[]).map(x=>({uid:x.user_id,banned:x.banned,accessGranted:x.access_granted})),codes:(codes||[]).map(x=>({id:x.code_hash,suffix:x.suffix,label:x.label,used:!!x.used_at,revoked:!!x.revoked_at,createdAt:x.created_at})),events:(events||[]).map(x=>({action:x.action,when:x.created_at}))});
+      return json({stats:{visits:stats?.visits||0,unlocks:stats?.unlocks||0,codesCreated:stats?.codes_created||0,bans:stats?.bans||0},users:(users||[]).map(x=>({uid:x.user_id,banned:x.banned,accessGranted:x.access_granted,lastSeen:x.last_seen_at})),codes:(codes||[]).map(x=>({id:x.code_hash,suffix:x.suffix,label:x.label,used:x.use_count>=x.max_uses,uses:x.use_count||0,maxUses:x.max_uses||1,expiresAt:x.expires_at,revoked:!!x.revoked_at,createdAt:x.created_at})),events:(events||[]).map(x=>({action:x.action,when:x.created_at,uid:x.user_id})),admins:(admins||[]).map(x=>({uid:x.user_id,role:x.role||"moderator"}))});
     }
     return fail("Unknown action.",404);
   }catch(e){console.error(e);return fail("The online service could not complete that request.",500);}
