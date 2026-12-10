@@ -74,8 +74,8 @@ Deno.serve(async req=>{
     if(action==="revokeAccessCode"){
       if(!["owner","admin"].includes(role))return fail("Your administrator role cannot revoke codes.",403);
       const id=clean(data.id,64);if(!/^[a-f0-9]{64}$/.test(id))return fail("Choose a valid access code.");
-      const {data:row,error}=await db.from("access_codes").select("used_at,revoked_at").eq("code_hash",id).maybeSingle();if(error)throw error;if(!row)return fail("Code not found.",404);
-      if(!row.used_at&&!row.revoked_at){await db.from("access_codes").update({revoked_at:new Date().toISOString()}).eq("code_hash",id);await db.from("site_events").insert({action:"Access code revoked",user_id:uid});}
+      const {data:row,error}=await db.from("access_codes").select("use_count,max_uses,revoked_at").eq("code_hash",id).maybeSingle();if(error)throw error;if(!row)return fail("Code not found.",404);
+      if(row.use_count<row.max_uses&&!row.revoked_at){await db.from("access_codes").update({revoked_at:new Date().toISOString()}).eq("code_hash",id);await db.from("site_events").insert({action:"Access code revoked",user_id:uid});}
       return json({ok:true});
     }
     if(action==="setAdminRole"){
@@ -103,7 +103,7 @@ Deno.serve(async req=>{
         db.from("site_events").select("action,created_at,user_id").order("created_at",{ascending:false}).limit(100),
         db.from("admin_users").select("user_id,role").order("created_at",{ascending:true})
       ]);
-      return json({stats:{visits:stats?.visits||0,unlocks:stats?.unlocks||0,codesCreated:stats?.codes_created||0,bans:stats?.bans||0},users:(users||[]).map(x=>({uid:x.user_id,banned:x.banned,accessGranted:x.access_granted,lastSeen:x.last_seen_at})),codes:(codes||[]).map(x=>({id:x.code_hash,suffix:x.suffix,label:x.label,used:x.use_count>=x.max_uses,uses:x.use_count||0,maxUses:x.max_uses||1,expiresAt:x.expires_at,revoked:!!x.revoked_at,createdAt:x.created_at})),events:(events||[]).map(x=>({action:x.action,when:x.created_at,uid:x.user_id})),admins:(admins||[]).map(x=>({uid:x.user_id,role:x.role||"moderator"}))});
+      return json({currentRole:role,stats:{visits:stats?.visits||0,unlocks:stats?.unlocks||0,codesCreated:stats?.codes_created||0,bans:stats?.bans||0},users:(users||[]).map(x=>({uid:x.user_id,banned:x.banned,accessGranted:x.access_granted,lastSeen:x.last_seen_at})),codes:(codes||[]).map(x=>({id:x.code_hash,suffix:x.suffix,label:x.label,used:x.use_count>=x.max_uses,uses:x.use_count||0,maxUses:x.max_uses||1,expiresAt:x.expires_at,revoked:!!x.revoked_at,createdAt:x.created_at})),events:(events||[]).map(x=>({action:x.action,when:x.created_at,uid:x.user_id})),admins:(admins||[]).map(x=>({uid:x.user_id,role:x.role||"moderator"}))});
     }
     return fail("Unknown action.",404);
   }catch(e){console.error(e);return fail("The online service could not complete that request.",500);}
