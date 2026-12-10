@@ -15,14 +15,26 @@ create table if not exists public.access_codes (
   created_at timestamptz not null default now(),
   used_by uuid references auth.users(id),
   used_at timestamptz,
-  revoked_at timestamptz
+  revoked_at timestamptz,
+  use_count integer not null default 0,
+  max_uses integer not null default 1 check (max_uses > 0),
+  expires_at timestamptz
 );
 alter table public.access_codes add column if not exists revoked_at timestamptz;
+alter table public.access_codes add column if not exists use_count integer not null default 0;
+alter table public.access_codes add column if not exists max_uses integer not null default 1;
+alter table public.access_codes add column if not exists expires_at timestamptz;
+update public.access_codes set use_count=1 where used_at is not null and use_count=0;
+do $ begin if not exists(select 1 from pg_constraint where conname='access_codes_max_uses_check') then alter table public.access_codes add constraint access_codes_max_uses_check check(max_uses > 0); end if; end $;
 
 create table if not exists public.admin_users (
   user_id uuid primary key references auth.users(id) on delete cascade,
+  role text not null default 'moderator' check (role in ('owner','admin','moderator')),
   created_at timestamptz not null default now()
 );
+alter table public.admin_users add column if not exists role text not null default 'moderator';
+do $ begin if not exists(select 1 from pg_constraint where conname='admin_users_role_check') then alter table public.admin_users add constraint admin_users_role_check check(role in ('owner','admin','moderator')); end if; end $;
+update public.admin_users set role='owner' where user_id=(select user_id from public.admin_users order by created_at asc limit 1) and not exists(select 1 from public.admin_users where role='owner');
 
 create table if not exists public.site_stats (
   id smallint primary key default 1 check (id = 1),
@@ -67,8 +79,8 @@ begin
   if existing.banned then return 'banned'; end if;
   if existing.access_granted then return 'already_granted'; end if;
   select * into c from public.access_codes where code_hash = p_hash for update;
-  if not found or c.used_at is not null or c.revoked_at is not null then return 'invalid'; end if;
-  update public.access_codes set used_by = p_user, used_at = now() where code_hash = p_hash;
+  if not found or c.use_count >= c.max_uses or c.revoked_at is not null or (c.expires_at is not null and c.expires_at <= now()) then return 'invalid'; end if;
+  update public.access_codes set used_by = coalesce(used_by,p_user), used_at = coalesce(used_at,now()), use_count = use_count + 1 where code_hash = p_hash;
   update public.profiles set access_granted = true, access_granted_at = now(), last_seen_at = now() where user_id = p_user;
   perform public.luminal_increment_stat('unlocks', 1);
   return 'ok';
