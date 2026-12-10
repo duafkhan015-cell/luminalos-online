@@ -51,8 +51,9 @@
     <div class="caution">Shared access and administrator controls use the online Supabase service. Visitor IDs are anonymous browser identities; clearing browser data creates a new ID.</div>
   </main>
 </section>
-<script type="module">
-import {createClient} from "https://esm.sh/@supabase/supabase-js@2.120.0";
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+const createClient=(...args)=>{if(!window.supabase?.createClient)throw new Error("The school browser could not load the online sign-in library. Try the GitHub Pages link or allow cdn.jsdelivr.net.");return window.supabase.createClient(...args);};
 const SUPABASE_URL="https://fadgpywicvlvphxszfdg.supabase.co";
 const SUPABASE_ANON_KEY="sb_publishable_V_Cne95kOuiQGqviJ_HvDw_ix_7lSbe";
 const $=id=>document.getElementById(id),screens=["accessScreen","adminLogin","homeScreen","adminScreen"];
