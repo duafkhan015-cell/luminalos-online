@@ -4,7 +4,20 @@ This project provides one `index.html` frontend that can be hosted by Firebase H
 
 The page is a LuminalOS-style launcher preview based on the public site. It does not bundle the original site's games and apps. The GitHub Pages copy is live at https://duafkhan015-cell.github.io/luminalos-online/.
 
-## Current deployment\n\nThe GitHub Pages site is connected to the existing Supabase project. Its public project URL and publishable key are included in index.html; private admin and hashing secrets remain in Supabase.\n\nThe master admin access code is shared privately with the owner and must not be committed into this repository.\n\n## Reuse this project elsewhere
+## Current deployment\n\nThe GitHub Pages site is connected to the existing Supabase project. Its public project URL and publishable key are included in index.html; private admin and hashing secrets remain in Supabase.\n\nThe master admin access code is shared privately with the owner and must not be committed into this repository.\n\n## Downloaded Chromebook mode
+
+The root `index.html` automatically uses local mode when opened as a downloaded file (`file://`). It does not require Supabase or the external Supabase JavaScript library. To download it, open [index.html](https://github.com/duafkhan015-cell/luminalos-online/blob/main/index.html), choose **Download raw file**, and keep the filename as `index.html`.
+
+Local mode stores the visitor, redeemed code, generated codes, roles, bans, and statistics in that browser profile on that device. It does not sync between Chromebooks or users. The local access and admin codes are in the public HTML source, so this mode is only a simple gate and must not be used for sensitive content. The embedded Lumimc site still needs internet access and must be allowed by the school network.
+
+The downloadable mode uses these local codes:
+
+- Visitor: `SCHOLGY-SCHOOL-ACCESS-7K4M9`
+- Local admin: `SCHOLGY-OWNER-LOCAL-2Q8N6`
+
+Online GitHub Pages mode continues to use the shared Supabase service. The advanced code expiry/usage and role features require applying `supabase/migrations/20261210000000_admin_code_limits.sql` and deploying `supabase/functions/luminal-api/index.ts`; those live backend steps have not been run.
+
+## Reuse this project elsewhere
 
 ### 1. Create the shared backend
 
